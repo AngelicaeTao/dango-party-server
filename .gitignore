@@ -1,0 +1,6 @@
+﻿build/
+libs/api/
+out/
+logs/
+*.args
+.gradle/
