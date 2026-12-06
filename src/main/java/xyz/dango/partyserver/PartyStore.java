@@ -1,5 +1,6 @@
 package xyz.dango.partyserver;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
@@ -297,6 +298,45 @@ final class PartyStore {
                     if (tryWrite(uid, path, () -> write(path, null), now)) changed.add(path);
                     else reply.addProperty("status", 403);
                 }
+                case "list" -> {
+                    // 扩展：把当前开着的房间列给客户端（客户端只用旧协议时不会发这个 op）
+                    int limit = Math.min(24, Math.max(1, intOr(msg.get("limit"), 12)));
+                    JsonArray roomsOut = new JsonArray();
+                    if (root.get("rooms") instanceof JsonObject rooms) {
+                        for (var entry : rooms.entrySet()) {
+                            if (roomsOut.size() >= limit) break;
+                            if (!(entry.getValue() instanceof JsonObject room)) continue;
+                            JsonElement hostEl = room.get("host");
+                            long seen = 0L;
+                            if (hostEl != null && hostEl.isJsonPrimitive()
+                                    && room.get("members") instanceof JsonObject m
+                                    && m.get(hostEl.getAsString()) instanceof JsonObject h
+                                    && h.get("lastSeen") != null && h.get("lastSeen").isJsonPrimitive()) {
+                                try {
+                                    seen = h.get("lastSeen").getAsLong();
+                                } catch (Exception ignored) {
+                                    seen = 0L;
+                                }
+                            }
+                            // 房主 90 秒没心跳的房间不显示（还没到 10 分钟可接管）
+                            if (now - seen > 90_000L) continue;
+                            JsonObject item = new JsonObject();
+                            item.addProperty("code", entry.getKey());
+                            item.addProperty("hostName", string(room, "hostName", "?"));
+                            item.addProperty("members", room.get("members") instanceof JsonObject mm ? mm.entrySet().size() : 0);
+                            JsonElement ctl = room.get("memberControl");
+                            item.addProperty("memberControl", ctl != null && ctl.isJsonPrimitive() && ctl.getAsJsonPrimitive().isBoolean() && ctl.getAsBoolean());
+                            if (room.get("state") instanceof JsonObject st) {
+                                item.addProperty("track", string(st, "name", ""));
+                                item.addProperty("artists", string(st, "artists", ""));
+                                item.addProperty("playing", st.get("playing") != null && st.get("playing").getAsBoolean());
+                                item.addProperty("pos", st.get("pos") != null && st.get("pos").isJsonPrimitive() ? st.get("pos").getAsLong() : 0L);
+                            }
+                            roomsOut.add(item);
+                        }
+                    }
+                    reply.add("rooms", roomsOut);
+                }
                 case "listen" -> {
                     listenSub = intOr(msg.get("sub"), 0);
                     UUID self = player;
@@ -334,6 +374,11 @@ final class PartyStore {
         // 先回应答、再推送；两者都不在锁里做网络 I/O
         sender.send(player, reply);
         for (Outbound out : outbound) sender.send(out.to(), out.message());
+    }
+
+    private static String string(JsonObject obj, String key, String fallback) {
+        JsonElement element = obj.get(key);
+        return element != null && element.isJsonPrimitive() ? element.getAsString() : fallback;
     }
 
     private static int intOr(JsonElement element, int fallback) {

@@ -1,4 +1,4 @@
-# Build dango-party-server.
+﻿# Build dango-party-server.
 #
 # Since MC 26.1 Mojang ships unobfuscated jars, so no Loom / mappings / remap are
 # needed: compile with javac against the server's own jars and pack a plain mod jar.
@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 $proj    = $PSScriptRoot
 $javac   = Join-Path $JavaHome 'bin\javac.exe'
 $jarExe  = Join-Path $JavaHome 'bin\jar.exe'
-$version = '1.0.0'
+$version = '1.1.0'
 
 $classes = Join-Path $proj 'build\classes'
 $outDir  = Join-Path $proj 'build\libs'

@@ -57,16 +57,19 @@ DangoMusic 的 `fabric.mod.json` 是：
 
 **服务端**
 
-1. 把 `dango-party-server-1.0.0.jar` 放进服务器 `mods/`（和 `fabric-api-*.jar` 放一起）；
+1. 把 `dango-party-server-1.1.0.jar` 放进服务器 `mods/`（和 `fabric-api-*.jar` 放一起）；
 2. 重启服务器。日志里应当出现：
 
 ```
 Loading 44 mods:            ← 比装之前多 1
-- dango-party-server 1.0.0
+- dango-party-server 1.1.0
 [dango-party] Listen Together relay ready on channel dangomusic:party (protocol 1)
 ```
 
 **客户端**：什么都不用加，用原来那份 DangoMusic 1.8.0 就行。
+
+> 想让「一起听歌」直接列出服务器上开着的房间、点一下就加入（而不是输房间号），需要一个改过界面的客户端，
+> 见下面「房间列表」一节。不改客户端也能用，只是仍然输房间码。
 
 **玩家**（游戏内）
 
@@ -92,7 +95,7 @@ Loading 44 mods:            ← 比装之前多 1
 
 看到 `handshake from` 就说明不再经过 Firebase 了。
 
-**卸载**：删掉 `mods/dango-party-server-1.0.0.jar` 并重启；玩家自动回退到 Firebase 行为。
+**卸载**：删掉 `mods/dango-party-server-1.1.0.jar` 并重启；玩家自动回退到 Firebase 行为。
 
 ## 排错
 
@@ -105,6 +108,21 @@ Loading 44 mods:            ← 比装之前多 1
 | 重启服务器后房间码失效 | 设计如此 |
 | 想同时保留 Firebase 跨服一起听 | 本 mod 不影响 Firebase 分支：不同服务器的玩家仍可用 Firebase 那套 |
 
+## 房间列表（需要改过的客户端）
+
+服务端从 **1.1.0** 起支持一个扩展 op `list`：把当前开着的房间列给客户端（房主名、人数、正在放的歌、
+是否在播放），并隐藏房主 90 秒没心跳的房间，最多 24 条。
+
+- 请求：`{"id":n,"op":"list","limit":12}`
+- 应答：`{"re":n,"status":200,"rooms":[{"code":"D-ABCDE","hostName":"…","members":2,"memberControl":true,"track":"…","artists":"…","playing":true,"pos":12345}]}`
+
+客户端侧改动（`RoomSummary` / `RoomBrowser` + `ListenParty` 页面）在 fork 的分支：
+<https://github.com/AngelicaeTao/DangoMusic/tree/feat/room-list> 。
+只有**经服务器同步**时才会显示列表——Firebase 的数据库规则不允许列房间，所以那种情况下仍然用房间码。
+
+界面行为：`一起听歌` 页在当前服务器同步时，把「输入房间码」换成最多 4 行房间列表（后台每 3 秒刷新一次，
+渲染线程不做网络请求），点行或点「加入」直接进房间；不在服务器同步状态时保持原来的房间码输入。
+
 ## 构建
 
 MC 26.1 起 Mojang 不再混淆（26.3 的 jar 里没有 `class_*`，是真实类名），所以不需要
@@ -113,7 +131,7 @@ Loom / 映射表 / 重映射 —— 直接用 javac 对着服务器自己的 jar
 该版本没有发布映射表。）
 
 ```powershell
-# 只构建 -> build/libs/dango-party-server-1.0.0.jar
+# 只构建 -> build/libs/dango-party-server-1.1.0.jar
 powershell -File build.ps1
 
 # 构建并装进服务器 mods/

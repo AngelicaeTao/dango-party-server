@@ -32,6 +32,7 @@ public final class ProtocolSelfTest {
         permissions();
         memberControl();
         listenerPush();
+        roomList();
         orderingAndLimits();
         cleanupOnLeave();
 
@@ -176,6 +177,55 @@ public final class ProtocolSelfTest {
         afterUnlisten.addProperty("trackId", 9);
         call(HOST, "put", "rooms/" + code + "/state", afterUnlisten, null, null);
         check("listen.no-push-after-unlisten", lastPush(sub) == null);
+    }
+
+    private static void roomList() {
+        PartyStore.clear();
+        call(HOST, "put", "rooms/D-LST01", roomJson(HOST, "Alice", 3), null, null);
+        JsonObject state = new JsonObject();
+        state.addProperty("name", "Song A");
+        state.addProperty("artists", "Someone");
+        state.addProperty("playing", true);
+        state.addProperty("pos", 1000);
+        call(HOST, "put", "rooms/D-LST01/state", state, null, null);
+        call(MEMBER, "put", "rooms/D-LST02", roomJson(MEMBER, "Bob", 3), null, null);
+
+        // 房主 120 秒没心跳的幽灵房不应该出现在列表里
+        String ghost = "D-GHOST";
+        JsonObject ghostRoom = roomJson(HOST, "Ghost", 3);
+        ghostRoom.getAsJsonObject("members").getAsJsonObject(HOST.toString())
+                .addProperty("lastSeen", System.currentTimeMillis() - 120_000L);
+        call(HOST, "put", "rooms/" + ghost, ghostRoom, null, null);
+
+        JsonArray rooms = callList(MEMBER, 12).getAsJsonArray("rooms");
+        check("list.count", rooms.size() == 2);
+
+        JsonObject alice = null;
+        for (JsonElement element : rooms) {
+            JsonObject item = element.getAsJsonObject();
+            if ("D-LST01".equals(item.get("code").getAsString())) alice = item;
+        }
+        check("list.hostname", alice != null && "Alice".equals(alice.get("hostName").getAsString()));
+        check("list.members", alice != null && alice.get("members").getAsInt() == 1);
+        check("list.track", alice != null && "Song A".equals(alice.get("track").getAsString()));
+        check("list.playing", alice != null && alice.get("playing").getAsBoolean());
+        check("list.ghost-hidden", rooms.size() == 2);
+
+        check("list.limit", callList(MEMBER, 1).getAsJsonArray("rooms").size() == 1);
+    }
+
+    private static JsonObject callList(UUID player, int limit) {
+        JsonObject msg = new JsonObject();
+        msg.addProperty("id", ++ids);
+        msg.addProperty("op", "list");
+        msg.addProperty("limit", limit);
+        long thisId = ids;
+        OUT.clear();
+        PartyStore.handle(player, msg);
+        for (JsonObject out : OUT) {
+            if (out.has("re") && out.get("re").getAsLong() == thisId) return out;
+        }
+        return new JsonObject();
     }
 
     private static void orderingAndLimits() {
